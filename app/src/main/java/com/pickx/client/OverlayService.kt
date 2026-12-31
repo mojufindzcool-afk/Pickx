@@ -4,42 +4,70 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
-import android.os.*
+import android.os.IBinder
 import android.view.*
-import android.widget.TextView
+import android.widget.*
 
 class OverlayService:Service(){
 lateinit var wm:WindowManager
 val views=mutableListOf<View>()
 var clicks=mutableListOf<Long>()
 override fun onBind(i:Intent?)=null
-fun params(w:Int,h:Int,g:Int):WindowManager.LayoutParams{
-return WindowManager.LayoutParams(w,h,
+fun params(w:Int,h:Int,g:Int)=WindowManager.LayoutParams(w,h,
 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
 PixelFormat.TRANSLUCENT).apply{gravity=g}
-}
 fun add(v:View,p:WindowManager.LayoutParams){wm.addView(v,p);views.add(v)}
+fun bg(c:String,r:Float)=GradientDrawable().apply{
+setColor(Color.parseColor(c));cornerRadius=r
+setStroke(2,Color.parseColor("#A855F7"))}
 override fun onCreate(){
 super.onCreate()
 wm=getSystemService(WINDOW_SERVICE) as WindowManager
 val prefs=getSharedPreferences("pickx",MODE_PRIVATE)
 val cps=TextView(this).apply{
 text="0 CPS";textSize=15f;setTextColor(Color.WHITE)
-setPadding(35,18,35,18)
-background=GradientDrawable().apply{
-setColor(Color.parseColor("#CC15151F"));cornerRadius=35f
-setStroke(2,Color.parseColor("#A855F7"))
+setPadding(35,18,35,18);background=bg("#CC15151F",35f)
+visibility=if(prefs.getBoolean("mod0",true))View.VISIBLE else View.GONE
 }
-}
-if(prefs.getBoolean("mod0",true))
 add(cps,params(-2,-2,Gravity.TOP or Gravity.START).apply{x=30;y=60})
-if(prefs.getBoolean("mod1",true)){
 val cross=TextView(this).apply{
 text="+";textSize=26f;setTextColor(Color.parseColor("#C084FC"))
+visibility=if(prefs.getBoolean("mod1",true))View.VISIBLE else View.GONE
 }
 add(cross,params(-2,-2,Gravity.CENTER))
+val menu=LinearLayout(this).apply{
+orientation=LinearLayout.VERTICAL
+setPadding(50,40,50,40);background=bg("#F215151F",50f)
+visibility=View.GONE
 }
+val title=TextView(this).apply{
+text="PICKX MENU";textSize=20f;setTextColor(Color.parseColor("#C084FC"))
+typeface=android.graphics.Typeface.DEFAULT_BOLD
+}
+menu.addView(title)
+fun row(name:String,key:String,target:View){
+val r=LinearLayout(this).apply{
+orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL
+setPadding(0,25,0,25)}
+val label=TextView(this).apply{
+text=name;textSize=16f;setTextColor(Color.WHITE)
+layoutParams=LinearLayout.LayoutParams(0,-2,1f)}
+val sw=Switch(this).apply{
+isChecked=prefs.getBoolean(key,true)
+setOnCheckedChangeListener{_,v->
+prefs.edit().putBoolean(key,v).apply()
+target.visibility=if(v)View.VISIBLE else View.GONE}}
+r.addView(label);r.addView(sw);menu.addView(r)
+}
+row("CPS HUD","mod0",cps)
+row("Crosshair","mod1",cross)
+val stop=Button(this).apply{
+text="STOP OVERLAY";setTextColor(Color.WHITE)
+background=bg("#7C3AED",40f)
+setOnClickListener{stopSelf()}}
+menu.addView(stop)
+add(menu,params(650,-2,Gravity.CENTER))
 val btn=TextView(this).apply{
 text="X";textSize=22f;gravity=Gravity.CENTER
 setTextColor(Color.WHITE)
@@ -47,8 +75,7 @@ typeface=android.graphics.Typeface.DEFAULT_BOLD
 background=GradientDrawable(
 GradientDrawable.Orientation.LEFT_RIGHT,
 intArrayOf(Color.parseColor("#7C3AED"),Color.parseColor("#D946EF"))
-).apply{cornerRadius=60f}
-}
+).apply{cornerRadius=60f}}
 val bp=params(130,130,Gravity.TOP or Gravity.END).apply{x=30;y=200}
 var dx=0f;var dy=0f;var moved=false
 btn.setOnTouchListener{v,e->
@@ -58,20 +85,12 @@ MotionEvent.ACTION_MOVE->{
 if(kotlin.math.abs(e.rawX-dx)>15||kotlin.math.abs(e.rawY-dy)>15)moved=true
 bp.x=(resources.displayMetrics.widthPixels-e.rawX-65).toInt()
 bp.y=(e.rawY-65).toInt()
-wm.updateViewLayout(v,bp);true
-}
+wm.updateViewLayout(v,bp);true}
 MotionEvent.ACTION_UP->{
-if(!moved){
-val now=System.currentTimeMillis()
-clicks.add(now)
-clicks.removeAll{now-it>1000}
-cps.text="${clicks.size} CPS"
-}
-true
-}
-else->false
-}
-}
+if(!moved)menu.visibility=
+if(menu.visibility==View.VISIBLE)View.GONE else View.VISIBLE
+true}
+else->false}}
 add(btn,bp)
 }
 override fun onDestroy(){
